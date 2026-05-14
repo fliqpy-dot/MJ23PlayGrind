@@ -1,0 +1,451 @@
+package mj23gym.ui;
+
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+
+import javafx.application.Application;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.Separator;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+import javafx.scene.text.Text;
+import javafx.stage.Stage;
+import mj23gym.util.DatabaseConnection;
+import mj23gym.util.GymDataService;
+
+/**
+ * MJ23 Playgrind Gym – Main Application Launcher
+ * Central application that integrates all screens
+ * 
+ * Technology Stack:
+ * - Java 17 LTS
+ * - JavaFX 21.0.3
+ * - MySQL 8.0
+ * - HikariCP for connection pooling
+ */
+public class GymManagementApp extends Application {
+
+    static final String BG_MAIN      = "#1a1a2e";
+    static final String BG_SIDEBAR   = "#0d1b2a";
+    static final String BG_CARD      = "#1e2a3a";
+    static final String ACCENT       = "#e63946";
+    static final String TEXT_WHITE   = "#ffffff";
+    static final String TEXT_MUTED   = "#b0bec5";
+
+    private BorderPane rootPane;
+    private StackPane contentArea;
+    private String currentScreen = "dashboard";
+    private Stage primaryStage;
+    private final List<Button> navButtons = new ArrayList<>();
+    private static GymManagementApp instance;
+
+    public static boolean navigateTo(String screenId) {
+        if (instance != null) {
+            instance.currentScreen = screenId;
+            instance.loadScreen(screenId);
+            instance.updateNavButtonStyles();
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public void start(Stage primaryStage) {
+        instance = this;
+        this.primaryStage = primaryStage;
+
+        // Initialize database connection
+        System.out.println("[APP] Initializing database connection...");
+        DatabaseConnection.initialize();
+        
+        // Check database connectivity
+        if (DatabaseConnection.isConnected()) {
+            System.out.println("[APP] Database connection verified successfully!");
+        } else {
+            System.err.println("[APP WARNING] Could not verify database connection. Some features may not work.");
+        }
+
+        try {
+            GymDataService.seedSampleMembers(30);
+            GymDataService.seedSampleInventory(15);
+            GymDataService.seedSampleEquipment(13);
+            System.out.println("[APP] Sample member, inventory, and equipment data ensured.");
+        } catch (SQLException e) {
+            System.err.println("[APP] Could not seed sample data: " + e.getMessage());
+        }
+        
+        primaryStage.setTitle("MJ23 Playgrind Gym – Management System");
+        primaryStage.setWidth(1200);
+        primaryStage.setHeight(720);
+        primaryStage.setMinWidth(1000);
+        primaryStage.setMinHeight(650);
+        primaryStage.setResizable(true);
+
+        // Create root layout
+        rootPane = new BorderPane();
+        rootPane.setStyle("-fx-background-color: " + BG_MAIN + ";");
+
+        // Create sidebar with navigation
+        VBox sidebar = createSidebar();
+        rootPane.setLeft(sidebar);
+
+        // Create content area
+        contentArea = new StackPane();
+        contentArea.setStyle("-fx-background-color: " + BG_MAIN + ";");
+        rootPane.setCenter(contentArea);
+
+        // Load default screen
+        loadScreen("dashboard");
+
+        Scene scene = new Scene(rootPane, 1200, 720);
+        primaryStage.setScene(scene);
+        primaryStage.show();
+        
+        // Handle application shutdown
+        primaryStage.setOnCloseRequest(e -> {
+            System.out.println("[APP] Shutting down application...");
+            DatabaseConnection.shutdown();
+            System.out.println("[APP] Application closed successfully!");
+            System.exit(0);
+        });
+    }
+
+    private VBox createSidebar() {
+        VBox sidebar = new VBox();
+        sidebar.setPrefWidth(230);
+        sidebar.setMinWidth(230);
+        sidebar.setMaxWidth(230);
+        sidebar.setStyle("-fx-background-color: " + BG_SIDEBAR + ";");
+        sidebar.setSpacing(0);
+
+        // Top accent bar
+        Rectangle topAccent = new Rectangle(230, 5);
+        topAccent.setFill(Color.web(ACCENT));
+
+        // Logo section
+        VBox logo = createLogoSection();
+
+        // Navigation menu
+        VBox navMenu = createNavigationMenu();
+
+        // System menu
+        VBox sysMenu = createSystemMenu();
+
+        // Spacer
+        Region spacer = new Region();
+        VBox.setVgrow(spacer, Priority.ALWAYS);
+
+        sidebar.getChildren().addAll(topAccent, logo, new Separator(), navMenu,
+                                     new Separator(), sysMenu, spacer, createUserFooter());
+        return sidebar;
+    }
+
+    private VBox createLogoSection() {
+        VBox logo = new VBox(8);
+        logo.setPadding(new javafx.geometry.Insets(20));
+        logo.setAlignment(Pos.CENTER);
+
+        Text title = new Text("MJ23\nPLAYGRIND\nGYM");
+        title.setFont(Font.font("Georgia", FontWeight.BOLD, 14));
+        title.setFill(Color.web(TEXT_WHITE));
+
+        logo.getChildren().add(title);
+        return logo;
+    }
+
+    private VBox createNavigationMenu() {
+        VBox menu = new VBox(2);
+        menu.setPadding(new javafx.geometry.Insets(0, 10, 0, 10));
+
+        String[][] items = {
+            {"🏠", "Dashboard", "dashboard"},
+            {"👥", "Member Management", "members"},
+            {"💳", "Payment & Billing", "payment"},
+            {"📦", "Inventory", "inventory"},
+            {"🏋", "Equipment", "equipment"},
+            {"🛒", "Point of Sale", "pos"},
+            {"📊", "Reports", "reports"}
+        };
+
+        for (String[] item : items) {
+            Button btn = createNavButton(item[0], item[1], item[2]);
+            menu.getChildren().add(btn);
+        }
+
+        return menu;
+    }
+
+    private VBox createSystemMenu() {
+        VBox menu = new VBox(2);
+        menu.setPadding(new javafx.geometry.Insets(0, 10, 0, 10));
+
+        String[][] items = {
+            {"👤", "Profile", "profile"},
+            {"⚙", "Settings", "settings"},
+            {"❓", "Help", "help"},
+            {"ℹ", "About", "about"}
+        };
+
+        for (String[] item : items) {
+            Button btn = createNavButton(item[0], item[1], item[2]);
+            menu.getChildren().add(btn);
+        }
+
+        return menu;
+    }
+
+    private VBox createUserFooter() {
+        AppSession.User user = AppSession.currentUser();
+
+        VBox footer = new VBox(10);
+        footer.setPadding(new Insets(14, 14, 16, 14));
+        footer.setStyle(
+            "-fx-background-color: " + BG_CARD + ";" +
+            "-fx-border-color: rgba(255,255,255,0.08) transparent transparent transparent;" +
+            "-fx-border-width: 1 0 0 0;"
+        );
+
+        HBox accountRow = new HBox(10);
+        accountRow.setAlignment(Pos.CENTER_LEFT);
+
+        StackPane avatar = new StackPane();
+        avatar.setPrefSize(34, 34);
+        Rectangle avatarBg = new Rectangle(34, 34);
+        avatarBg.setArcWidth(10);
+        avatarBg.setArcHeight(10);
+        avatarBg.setFill(Color.web(ACCENT));
+        Text avatarInitial = new Text(user.initial());
+        avatarInitial.setFont(Font.font("Verdana", FontWeight.BOLD, 13));
+        avatarInitial.setFill(Color.web(TEXT_WHITE));
+        avatar.getChildren().addAll(avatarBg, avatarInitial);
+
+        VBox accountText = new VBox(2);
+        Text name = new Text(user.displayName());
+        name.setFont(Font.font("Verdana", FontWeight.BOLD, 12));
+        name.setFill(Color.web(TEXT_WHITE));
+        Text role = new Text(user.role());
+        role.setFont(Font.font("Verdana", 10));
+        role.setFill(Color.web(TEXT_MUTED));
+        accountText.getChildren().addAll(name, role);
+
+        accountRow.getChildren().addAll(avatar, accountText);
+
+        Button logoutButton = new Button("Logout");
+        logoutButton.setMaxWidth(Double.MAX_VALUE);
+        styleLogoutButton(logoutButton, false);
+        logoutButton.setOnMouseEntered(e -> styleLogoutButton(logoutButton, true));
+        logoutButton.setOnMouseExited(e -> styleLogoutButton(logoutButton, false));
+        logoutButton.setOnAction(e -> logout());
+
+        footer.getChildren().addAll(accountRow, logoutButton);
+        return footer;
+    }
+
+    private void styleLogoutButton(Button button, boolean hovered) {
+        button.setStyle(
+            "-fx-background-color: " + (hovered ? ACCENT : "transparent") + ";" +
+            "-fx-border-color: " + ACCENT + ";" +
+            "-fx-border-radius: 8;" +
+            "-fx-background-radius: 8;" +
+            "-fx-text-fill: " + (hovered ? "white" : ACCENT) + ";" +
+            "-fx-font: bold 12 Verdana;" +
+            "-fx-padding: 9 12;" +
+            "-fx-cursor: hand;"
+        );
+    }
+
+    private void logout() {
+        AppSession.logout();
+        try {
+            new LoginScreen().start(primaryStage);
+        } catch (Exception ex) {
+            System.err.println("[APP ERROR] Could not return to login screen: " + ex.getMessage());
+        }
+    }
+
+    private Button createNavButton(String icon, String label, String screenId) {
+        Button btn = new Button(icon + "  " + label);
+        btn.setUserData(screenId);
+        navButtons.add(btn);
+        styleNavButton(btn, screenId.equals(currentScreen));
+        btn.setMaxWidth(Double.MAX_VALUE);
+
+        btn.setOnAction(e -> {
+            currentScreen = screenId;
+            loadScreen(screenId);
+            updateNavButtonStyles();
+        });
+
+        btn.setOnMouseEntered(e -> styleNavButton(btn, true));
+        btn.setOnMouseExited(e -> styleNavButton(btn, screenId.equals(currentScreen)));
+
+        return btn;
+    }
+
+    private void styleNavButton(Button btn, boolean active) {
+        btn.setStyle(
+            "-fx-background-color: " + (active ? "rgba(230,57,70,0.18)" : "transparent") + ";" +
+            "-fx-text-fill: " + (active ? TEXT_WHITE : TEXT_MUTED) + ";" +
+            "-fx-font: " + (active ? "bold 12 Verdana" : "12 Verdana") + ";" +
+            "-fx-padding: 12 16;" +
+            "-fx-alignment: CENTER_LEFT;" +
+            "-fx-cursor: hand;"
+        );
+    }
+
+    private void updateNavButtonStyles() {
+        for (Button btn : navButtons) {
+            String screenId = (String) btn.getUserData();
+            styleNavButton(btn, screenId != null && screenId.equals(currentScreen));
+        }
+    }
+
+    private void loadScreen(String screenId) {
+        contentArea.getChildren().clear();
+
+        VBox screen = switch (screenId) {
+            case "dashboard" -> new DashboardScreen().buildDashboardContent();
+            case "members" -> new MemberManagementScreen().buildContent();
+            case "payment" -> new PaymentScreen().buildContent();
+            case "inventory" -> new InventoryScreen().buildContent();
+            case "equipment" -> new AddEquipmentScreen().buildContent();
+            case "pos" -> new POSScreen().buildContent();
+            case "reports" -> new ReportsScreen().buildContent();
+            case "profile" -> new AdminProfileScreen().buildContent();
+            case "settings" -> new SettingsScreen().buildContent();
+            case "about" -> new SettingsScreen(true).buildContent();
+            case "help" -> new HelpScreen().buildContent();
+            default -> new DashboardScreen().buildDashboardContent();
+        };
+
+        contentArea.getChildren().add(screen);
+    }
+
+    private VBox createDashboardScreen() {
+        VBox vbox = new VBox(20);
+        vbox.setPadding(new javafx.geometry.Insets(30));
+        vbox.setStyle("-fx-background-color: " + BG_MAIN + ";");
+
+        Text title = new Text("Dashboard");
+        title.setFont(Font.font("Georgia", FontWeight.BOLD, 28));
+        title.setFill(Color.web(TEXT_WHITE));
+
+        Text subtitle = new Text("Welcome to MJ23 Playgrind Gym Management System");
+        subtitle.setFont(Font.font(14));
+        subtitle.setFill(Color.web(TEXT_MUTED));
+
+        Label content = new Label("Dashboard content - All screens are now integrated and working together!");
+        content.setStyle("-fx-text-fill: " + TEXT_WHITE + "; -fx-font: 14 Arial;");
+
+        vbox.getChildren().addAll(title, subtitle, content);
+        return vbox;
+    }
+
+    private VBox createMembersScreen() {
+        VBox vbox = new VBox(20);
+        vbox.setPadding(new javafx.geometry.Insets(30));
+        vbox.setStyle("-fx-background-color: " + BG_MAIN + ";");
+        Text title = new Text("Member Management");
+        title.setFont(Font.font("Georgia", FontWeight.BOLD, 28));
+        title.setFill(Color.web(TEXT_WHITE));
+        Label content = new Label("Member Management content loaded");
+        content.setStyle("-fx-text-fill: " + TEXT_WHITE + "; -fx-font: 14 Arial;");
+        vbox.getChildren().addAll(title, content);
+        return vbox;
+    }
+
+    private VBox createPaymentScreen() {
+        VBox vbox = new VBox(20);
+        vbox.setPadding(new javafx.geometry.Insets(30));
+        vbox.setStyle("-fx-background-color: " + BG_MAIN + ";");
+        Text title = new Text("Payment & Billing");
+        title.setFont(Font.font("Georgia", FontWeight.BOLD, 28));
+        title.setFill(Color.web(TEXT_WHITE));
+        Label content = new Label("Payment & Billing content loaded");
+        content.setStyle("-fx-text-fill: " + TEXT_WHITE + "; -fx-font: 14 Arial;");
+        vbox.getChildren().addAll(title, content);
+        return vbox;
+    }
+
+    private VBox createInventoryScreen() {
+        VBox vbox = new VBox(20);
+        vbox.setPadding(new javafx.geometry.Insets(30));
+        vbox.setStyle("-fx-background-color: " + BG_MAIN + ";");
+        Text title = new Text("Inventory Management");
+        title.setFont(Font.font("Georgia", FontWeight.BOLD, 28));
+        title.setFill(Color.web(TEXT_WHITE));
+        Label content = new Label("Inventory content loaded");
+        content.setStyle("-fx-text-fill: " + TEXT_WHITE + "; -fx-font: 14 Arial;");
+        vbox.getChildren().addAll(title, content);
+        return vbox;
+    }
+
+    private VBox createEquipmentScreen() {
+        VBox vbox = new VBox(20);
+        vbox.setPadding(new javafx.geometry.Insets(30));
+        vbox.setStyle("-fx-background-color: " + BG_MAIN + ";");
+        Text title = new Text("Equipment Management");
+        title.setFont(Font.font("Georgia", FontWeight.BOLD, 28));
+        title.setFill(Color.web(TEXT_WHITE));
+        Label content = new Label("Equipment content loaded");
+        content.setStyle("-fx-text-fill: " + TEXT_WHITE + "; -fx-font: 14 Arial;");
+        vbox.getChildren().addAll(title, content);
+        return vbox;
+    }
+
+    private VBox createPOSScreen() {
+        VBox vbox = new VBox(20);
+        vbox.setPadding(new javafx.geometry.Insets(30));
+        vbox.setStyle("-fx-background-color: " + BG_MAIN + ";");
+        Text title = new Text("Point of Sale");
+        title.setFont(Font.font("Georgia", FontWeight.BOLD, 28));
+        title.setFill(Color.web(TEXT_WHITE));
+        Label content = new Label("POS content loaded");
+        content.setStyle("-fx-text-fill: " + TEXT_WHITE + "; -fx-font: 14 Arial;");
+        vbox.getChildren().addAll(title, content);
+        return vbox;
+    }
+
+    private VBox createReportsScreen() {
+        VBox vbox = new VBox(20);
+        vbox.setPadding(new javafx.geometry.Insets(30));
+        vbox.setStyle("-fx-background-color: " + BG_MAIN + ";");
+        Text title = new Text("Reports");
+        title.setFont(Font.font("Georgia", FontWeight.BOLD, 28));
+        title.setFill(Color.web(TEXT_WHITE));
+        Label content = new Label("Reports content loaded");
+        content.setStyle("-fx-text-fill: " + TEXT_WHITE + "; -fx-font: 14 Arial;");
+        vbox.getChildren().addAll(title, content);
+        return vbox;
+    }
+
+    private VBox createSettingsScreen() {
+        VBox vbox = new VBox(20);
+        vbox.setPadding(new javafx.geometry.Insets(30));
+        vbox.setStyle("-fx-background-color: " + BG_MAIN + ";");
+        Text title = new Text("Settings");
+        title.setFont(Font.font("Georgia", FontWeight.BOLD, 28));
+        title.setFill(Color.web(TEXT_WHITE));
+        Label content = new Label("Settings content loaded");
+        content.setStyle("-fx-text-fill: " + TEXT_WHITE + "; -fx-font: 14 Arial;");
+        vbox.getChildren().addAll(title, content);
+        return vbox;
+    }
+
+    public static void main(String[] args) {
+        launch(args);
+    }
+}
